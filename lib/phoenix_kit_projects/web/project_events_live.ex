@@ -67,6 +67,7 @@ defmodule PhoenixKitProjects.Web.ProjectEventsLive do
        project: project,
        current_user_uuid: session["current_user_uuid"],
        can_write: session["can_write"] == true,
+       may_ask: may_ask?(session, project),
        anchor_date: L10n.local_date(DateTime.utc_now()),
        today: L10n.local_date(DateTime.utc_now()),
        selected: nil,
@@ -104,7 +105,13 @@ defmodule PhoenixKitProjects.Web.ProjectEventsLive do
   # Who may do what here changed: the right this tab was handed at mount is
   # asked again (the buttons follow; every write asks for itself anyway).
   def handle_info({:projects, event, _payload}, socket)
-      when event in [:project_members_changed, :project_grants_changed, :project_updated] do
+      when event in [
+             :project_members_changed,
+             :project_grants_changed,
+             :project_updated,
+             :project_archived,
+             :project_unarchived
+           ] do
     {:noreply, socket |> assign(can_write: may_write?(socket)) |> assign_log_rights()}
   end
 
@@ -278,11 +285,21 @@ defmodule PhoenixKitProjects.Web.ProjectEventsLive do
 
   # ── Internals ───────────────────────────────────────────────────
 
+  # Whether the viewer's right is worth asking for again: the hub said yes at
+  # mount, or its no was the archive's, which refuses everybody. Restored, the
+  # project answers by the viewer's role, so there must be a viewer.
+  defp may_ask?(%{"can_write" => true}, _project), do: true
+
+  defp may_ask?(session, %{archived_at: %DateTime{}}),
+    do: is_binary(session["current_user_uuid"])
+
+  defp may_ask?(_session, _project), do: false
+
   # The tab's write right as it stands now (`WebHelpers.tab_write?/5`), not
   # only as the hub handed it at mount.
   defp may_write?(socket) do
     WebHelpers.tab_write?(
-      socket.assigns.can_write,
+      socket.assigns.may_ask,
       socket.assigns.current_user_uuid,
       socket.assigns.project && socket.assigns.project.uuid,
       :create_tasks,

@@ -9,7 +9,7 @@ defmodule PhoenixKitProjects.Web.AddToProjectMenuTest do
 
   import PhoenixKitProjects.AssigneeFixtures
 
-  alias PhoenixKitProjects.{Extensions, Features, Members, Projects}
+  alias PhoenixKitProjects.{Extensions, Features, Members, Projects, QueryCounter}
 
   setup do
     PhoenixKitProjects.Extensions.Registry.refresh()
@@ -90,6 +90,53 @@ defmodule PhoenixKitProjects.Web.AddToProjectMenuTest do
       for menu <- menus(project),
           do: assert({menu, offered(lv, menu)} == {menu, [:subproject, :event, :time]})
     end
+  end
+
+  test "time is offered to those who may log it", %{conn: conn, project: project} do
+    {:ok, project} =
+      Projects.update_project(project, %{
+        "settings" => Map.put(project.settings, "authz", %{"log_time" => "managers"})
+      })
+
+    lv = conn |> member(project, "member") |> open(project)
+
+    for menu <- menus(project),
+        do: assert({menu, offered(lv, menu)} == {menu, [:subproject, :event]})
+  end
+
+  # The page asks one thing itself before every event: whether the viewer may
+  # still see it. The menus add nothing to that.
+  test "the menus read no right each time the page is drawn", %{conn: conn, project: project} do
+    lv = conn |> member(project, "member") |> open(project)
+    render_click(lv, "open_log_time", %{})
+
+    # The dialog closes: the page is drawn again, and nothing else happens.
+    seats =
+      fn -> render_click(lv, "close_log_time", %{}) end
+      |> QueryCounter.statements()
+      |> Enum.count(&(&1 =~ ~s(FROM "phoenix_kit_project_members")))
+
+    assert seats == 1
+  end
+
+  test "a right given or taken while the page is open shows in the menus",
+       %{conn: conn, project: project} do
+    user!("first")
+    user = user!("member")
+    {:ok, _} = Members.add_member(project, user.uuid, role: "member")
+    lv = conn |> put_test_scope(worker_scope(user)) |> open(project)
+
+    {:ok, project} =
+      Projects.update_project(project, %{
+        "settings" => Map.put(project.settings, "authz", %{"create_tasks" => "managers"})
+      })
+
+    for menu <- menus(project), do: assert({menu, offered(lv, menu)} == {menu, [:time]})
+
+    {:ok, _} = Members.add_member(project, user.uuid, role: "manager")
+
+    for menu <- menus(project),
+        do: assert({menu, offered(lv, menu)} == {menu, [:subproject, :event, :time]})
   end
 
   # Its tasks are read-only; time may still be written down afterwards.

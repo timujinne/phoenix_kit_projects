@@ -33,7 +33,7 @@ defmodule PhoenixKitProjects.ResourceLinks do
   alias PhoenixKit.RepoHelper
   alias PhoenixKit.Users.Auth
   alias PhoenixKit.Users.Auth.Scope
-  alias PhoenixKitProjects.{Authz, L10n, Projects, Refs}
+  alias PhoenixKitProjects.{AssigneeAccess, Authz, L10n, Projects, Refs}
   alias PhoenixKitProjects.Schemas.{Assignment, Project}
 
   @base "/admin/projects"
@@ -402,12 +402,22 @@ defmodule PhoenixKitProjects.ResourceLinks do
            # The scope answers the "everyone" condition: it carries the role
            # the viewer switched to (codex, 2026-11-26).
            [_ | _] = uuids <-
-             Projects.visible_project_uuids(user_uuid, scope) do
-        uuids
+             Projects.visible_project_uuids(user_uuid, scope) ++ through_tasks(user_uuid) do
+        Enum.uniq(uuids)
       else
         _ -> :none
       end
     end
+  end
+
+  # What `assignee_access` opens to someone on a task: no seat, yet every page
+  # of the tree opens for them. An archived tree is left out, as "My Projects"
+  # leaves it out.
+  defp through_tasks(user_uuid) do
+    user_uuid
+    |> AssigneeAccess.projects_for()
+    |> Enum.map(& &1.uuid)
+    |> Projects.viewable_subtrees_uuids()
   end
 
   defp scope_to(queryable, :all, _field), do: queryable

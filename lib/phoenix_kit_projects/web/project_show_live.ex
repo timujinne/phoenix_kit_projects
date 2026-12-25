@@ -739,6 +739,7 @@ defmodule PhoenixKitProjects.Web.ProjectShowLive do
       fx: Features.default_gates(),
       fx_files: true,
       ext_tabs: [],
+      add_tabs: [],
       ext_mounted: MapSet.new(),
       ext_intent: %{},
       health: nil,
@@ -1795,10 +1796,11 @@ defmodule PhoenixKitProjects.Web.ProjectShowLive do
 
   # What this viewer may add to the project besides a task. Each asks for the
   # feature and for the viewer's right, as the control it stands for does.
+  # Asked on every draw of the page, so it reads nothing: `load_rights/1` did.
   defp project_adds(%{project: project, fx: fx, rights: rights} = assigns) do
     subproject? = fx.subprojects == true and offer?(rights, project.uuid, :create_tasks)
     log_time? = project_time?(assigns) and offer?(rights, project.uuid, :log_time)
-    tabs = Enum.filter(assigns.ext_tabs, &(is_map(&1[:add]) and ext_tab_can_write(assigns, &1)))
+    tabs = assigns.add_tabs
 
     %{
       subproject?: subproject?,
@@ -5217,9 +5219,16 @@ defmodule PhoenixKitProjects.Web.ProjectShowLive do
   # block's rows need the page's right and the block's own, as their events
   # do. A block not open has only what its row's menu asks of it.
   # `assignee_only`: here through their own tasks and nothing else.
+  # `add_tabs`: the extension tabs whose "add" the viewer may use.
   defp load_rights(socket) do
-    %{project: project, assignments: assignments} = socket.assigns
+    %{project: project, assignments: assignments, ext_tabs: ext_tabs} = socket.assigns
     scope = socket.assigns[:phoenix_kit_current_scope]
+
+    socket =
+      assign(socket,
+        add_tabs:
+          Enum.filter(ext_tabs, &(is_map(&1[:add]) and ext_tab_can_write(socket.assigns, &1)))
+      )
 
     shown = shown_projects(socket)
     blocks = for %{child_project: %Project{} = c} <- assignments, into: %{}, do: {c.uuid, c}
@@ -5775,6 +5784,19 @@ defmodule PhoenixKitProjects.Web.ProjectShowLive do
   # first — it then takes its tick back until that is answered.
   # The side panel beside the list (the boss, 2026-11-18): the viewer's own
   # choice, kept on their account; nothing about the project changes.
+  def handle_event("side_panel_toggle", _params, socket) do
+    panel = socket.assigns[:side_panel] || %{}
+    {:noreply, put_side_panel(socket, Map.put(panel, "open", panel["open"] != true))}
+  end
+
+  def handle_event("side_panel_view", %{"view" => view}, socket)
+      when view in ~w(discussion activity timeline calendar) do
+    panel = socket.assigns[:side_panel] || %{}
+    {:noreply, put_side_panel(socket, Map.merge(panel, %{"open" => true, "view" => view}))}
+  end
+
+  def handle_event("side_panel_view", _params, socket), do: {:noreply, socket}
+
   # "Add to project… → <an extension's add>": its tab, mounted afresh with
   # `"intent" => "add"` (see `Extensions.Extension`). Only a tab that offers
   # one, and only for a viewer its write right holds for — the tab asks
@@ -5795,19 +5817,6 @@ defmodule PhoenixKitProjects.Web.ProjectShowLive do
   end
 
   def handle_event("add_via_tab", _params, socket), do: {:noreply, socket}
-
-  def handle_event("side_panel_toggle", _params, socket) do
-    panel = socket.assigns[:side_panel] || %{}
-    {:noreply, put_side_panel(socket, Map.put(panel, "open", panel["open"] != true))}
-  end
-
-  def handle_event("side_panel_view", %{"view" => view}, socket)
-      when view in ~w(discussion activity timeline calendar) do
-    panel = socket.assigns[:side_panel] || %{}
-    {:noreply, put_side_panel(socket, Map.merge(panel, %{"open" => true, "view" => view}))}
-  end
-
-  def handle_event("side_panel_view", _params, socket), do: {:noreply, socket}
 
   # `PkpWide`: whether the screen is wide enough to show the side panel.
   def handle_event("side_panel_wide", %{"wide" => wide}, socket) when is_boolean(wide),
@@ -7915,12 +7924,13 @@ defmodule PhoenixKitProjects.Web.ProjectShowLive do
   end
 
   # A comment's words for the list: plain text (a rich comment's tags
-  # dropped); the task's view shows it as written.
+  # dropped, a mention by its label); the task's view shows it as written.
   defp comment_text(content) when is_binary(content) do
     content
     |> String.replace(~r/<br\s*\/?>|<\/p>/i, "\n")
     |> String.replace(~r/<[^>]*>/, "")
     |> String.replace(~r/&nbsp;/, " ")
+    |> Token.to_plain_text()
     |> String.trim()
   end
 

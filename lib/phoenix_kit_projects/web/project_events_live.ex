@@ -67,7 +67,8 @@ defmodule PhoenixKitProjects.Web.ProjectEventsLive do
        project: project,
        current_user_uuid: session["current_user_uuid"],
        can_write: session["can_write"] == true,
-       may_ask: may_ask?(session, project),
+       # Whether the right is worth asking for again (`may_write?/1`).
+       may_ask: session["can_write"] == true or session["can_write_restored"] == true,
        anchor_date: L10n.local_date(DateTime.utc_now()),
        today: L10n.local_date(DateTime.utc_now()),
        selected: nil,
@@ -285,18 +286,9 @@ defmodule PhoenixKitProjects.Web.ProjectEventsLive do
 
   # ── Internals ───────────────────────────────────────────────────
 
-  # Whether the viewer's right is worth asking for again: the hub said yes at
-  # mount, or its no was the archive's, which refuses everybody. Restored, the
-  # project answers by the viewer's role, so there must be a viewer.
-  defp may_ask?(%{"can_write" => true}, _project), do: true
-
-  defp may_ask?(session, %{archived_at: %DateTime{}}),
-    do: is_binary(session["current_user_uuid"])
-
-  defp may_ask?(_session, _project), do: false
-
   # The tab's write right as it stands now (`WebHelpers.tab_write?/5`), not
-  # only as the hub handed it at mount.
+  # only as the hub handed it at mount. The hub's no stays a no, unless it was
+  # the archive's alone (`"can_write_restored"`).
   defp may_write?(socket) do
     WebHelpers.tab_write?(
       socket.assigns.may_ask,

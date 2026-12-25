@@ -45,6 +45,10 @@ defmodule PhoenixKitProjects.Extensions.Extension do
       entry other than `:view`) on this project. `false` when the extension
       declares none or the viewer is unidentified. The tab has no scope, so
       this is its only write authorization.
+    * `"can_write_restored"` — `true` when the project is archived and that
+      alone refuses the viewer: a tab that follows the restoring of its
+      project may then ask again (`Web.Helpers.tab_write?/5`). No right by
+      itself.
     * `"current_user_uuid"` — the viewer's uuid as a string, or `nil`.
       Identity only, never authorization.
     * `"locale"` — the page's language, a dialect or a base code; hand it to

@@ -8127,6 +8127,14 @@ defmodule PhoenixKitProjects.Web.ProjectShowLive do
     end
   end
 
+  # Would the viewer have that right, were the archived project restored? The
+  # hub answers by the role the viewer acts under; a tab, which knows only the
+  # account, could answer more.
+  defp ext_tab_can_write_restored(%{project: %{archived_at: nil}}, _tab), do: false
+
+  defp ext_tab_can_write_restored(%{project: project} = assigns, tab),
+    do: ext_tab_can_write(%{assigns | project: %{project | archived_at: nil}}, tab)
+
   defp ext_initial_mounted(active_tab) when is_binary(active_tab), do: MapSet.new([active_tab])
   defp ext_initial_mounted(_), do: MapSet.new()
 
@@ -10942,6 +10950,7 @@ defmodule PhoenixKitProjects.Web.ProjectShowLive do
               "instance_key" => "default",
               "config" => tab.config,
               "can_write" => ext_tab_can_write(assigns, tab),
+              "can_write_restored" => ext_tab_can_write_restored(assigns, tab),
               "locale" => L10n.current_content_lang(),
               "wrapper_class" => "",
               "current_user_uuid" =>

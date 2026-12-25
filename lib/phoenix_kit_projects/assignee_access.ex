@@ -14,8 +14,9 @@ defmodule PhoenixKitProjects.AssigneeAccess do
       subtask with nobody on it is theirs when the task above it is.
 
   Nothing else, and it is **not a role**: `Authz.effective_role/2`, member
-  lists and every other action are as without it. Asked only by
-  `PhoenixKitProjects.Authz` (and never for the `:public` context).
+  lists and every other action are as without it. A right is asked only by
+  `PhoenixKitProjects.Authz` (and never for the `:public` context);
+  `ResourceLinks` reads `projects_for/2` for what a mention may show.
 
   `:view` is a viewer's: somebody with one task in the tree reads all its
   tasks, comments, files, history, and the hours with their report and AI cost.
@@ -101,12 +102,15 @@ defmodule PhoenixKitProjects.AssigneeAccess do
   flagged tree with one of their tasks, newest first; never a template or an
   archived one. The same rows `view?/2` asks about, read together: the reads
   grow with the trees' depth, not with the number of projects.
+
+  `archived: true` brings the archived ones too: their pages open as well
+  (`view?/2`), only the lists leave them out.
   """
-  @spec projects_for(binary()) :: [Project.t()]
-  def projects_for(user_uuid) do
+  @spec projects_for(binary(), keyword()) :: [Project.t()]
+  def projects_for(user_uuid, opts \\ []) do
     with [_ | _] = keys <- People.keys_of_user(user_uuid),
          [_ | _] = worked <- worked_project_uuids(keys) do
-      tops_of(worked)
+      worked |> tops_of() |> Enum.filter(&(opts[:archived] == true or is_nil(&1.archived_at)))
     else
       _ -> []
     end
@@ -151,7 +155,7 @@ defmodule PhoenixKitProjects.AssigneeAccess do
 
     lines
     |> Enum.map(&topmost(&1, on))
-    |> Enum.reject(&(is_nil(&1) or &1.archived_at != nil))
+    |> Enum.reject(&is_nil/1)
     |> Enum.uniq_by(& &1.uuid)
     |> Enum.sort_by(& &1.inserted_at, {:desc, DateTime})
   end

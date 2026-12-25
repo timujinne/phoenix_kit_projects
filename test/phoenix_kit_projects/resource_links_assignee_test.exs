@@ -9,7 +9,7 @@ defmodule PhoenixKitProjects.ResourceLinksAssigneeTest do
 
   import PhoenixKitProjects.AssigneeFixtures
 
-  alias PhoenixKitProjects.{Projects, RefText, ResourceLinks}
+  alias PhoenixKitProjects.{Members, Projects, QueryCounter, RefText, ResourceLinks}
   alias PhoenixKitProjects.Schemas.Assignment
   alias PhoenixKitProjects.Test.Repo
 
@@ -24,6 +24,42 @@ defmodule PhoenixKitProjects.ResourceLinksAssigneeTest do
 
       assert Enum.sort(visible(ctx, inside ++ outside)) == Enum.sort(inside)
     end
+  end
+
+  test "the same once the tree is archived: its pages still open" do
+    ctx = tree!(:person)
+    {:ok, _} = Projects.archive_project(ctx.route)
+    assert visible(ctx, [ctx.others.uuid]) == [ctx.others.uuid]
+  end
+
+  test "a template in the tree stays shut, and what is under it" do
+    ctx = tree!(:person)
+    {template, link} = subproject!(ctx.route, "Template")
+    {under, _} = subproject!(template, "Under it")
+    task = task!(under, "Under the template")
+
+    # Never made so by the app's own paths; an update could.
+    template |> Ecto.Changeset.change(is_template: true) |> Repo.update!()
+
+    uuids = [template.uuid, under.uuid, task.uuid]
+    refute Enum.any?(uuids, &(&1 in visible(ctx, uuids)))
+    # The row of the block belongs to the route, which is open.
+    assert visible(ctx, [link.uuid]) == [link.uuid]
+  end
+
+  test "what a seat opens asks nothing of the person's tasks" do
+    ctx = tree!(:person)
+    {:ok, _} = Members.add_member(ctx.top, ctx.user.uuid, role: "viewer")
+
+    asks_tasks? = fn uuids ->
+      fn -> visible(ctx, uuids) end
+      |> QueryCounter.statements()
+      |> Enum.any?(&(&1 =~ "phoenix_kit_project_assignment_assignees"))
+    end
+
+    refute asks_tasks?.([ctx.others.uuid, ctx.block.uuid])
+    # The control: a record no seat of theirs opens.
+    assert asks_tasks?.([fixture_project().uuid])
   end
 
   test "with the flag off nothing opens" do

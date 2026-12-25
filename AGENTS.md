@@ -2086,7 +2086,8 @@ reference:
   them), and the waiting steps go on wherever no dialog holds them.
 - **Access by a task** (`assignee_access`, opt-in, `AssigneeAccess`): someone
   with one task in the tree, by themselves or through a team or a department,
-  reads all of it as a viewer does and works their own tasks. It is not a
+  reads all of it as a viewer does and works their own tasks; a mention of its
+  records opens for them too (`ResourceLinks`). It is not a
   role, and the API does not read it. It stays after the task is done; it ends
   when they are taken off the task, when the account or the staff record is
   not active, or when the flag goes off. The flag's `note` says the same to

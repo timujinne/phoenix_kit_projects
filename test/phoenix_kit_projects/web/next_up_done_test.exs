@@ -18,6 +18,7 @@ defmodule PhoenixKitProjects.Web.NextUpDoneTest do
 
   alias PhoenixKit.Users.Auth
   alias PhoenixKitProjects.{AssigneeSet, People, Projects}
+  alias PhoenixKitProjects.Schemas.Assignment
   alias PhoenixKitProjects.Test.Repo
   alias PhoenixKitProjects.Web.ProjectShowLive
   alias PhoenixKitStaff.Schemas.Person
@@ -131,6 +132,31 @@ defmodule PhoenixKitProjects.Web.NextUpDoneTest do
 
     assert notice.metadata["quote"]["text"] == "Two coats, the hall is dry by Friday." or
              notice.metadata["notification_text"] =~ "Two coats"
+  end
+
+  test "a short ref in the comment is kept as the task's mention, the comment marked as before",
+       ctx do
+    :ok = PhoenixKitProjects.DataCase.with_comments_module()
+
+    {:ok, %{assignment: other}} =
+      Projects.create_task_with_assignment(
+        ctx.project.uuid,
+        %{"title" => "Lay the floor", "ad_hoc" => true},
+        %{"status" => "todo"}
+      )
+
+    ref = Assignment.ref(Projects.get_assignment(other.uuid))
+    {:ok, view, _html} = show(ctx)
+    render_click(view, "complete", %{"uuid" => ctx.task.uuid})
+
+    render_submit(view, "next_up_confirm", %{
+      "uuid" => ctx.task.uuid,
+      "done_note" => "Next is ##{ref}"
+    })
+
+    assert [comment] = PhoenixKitComments.list_comments("assignment", ctx.task.uuid)
+    assert comment.content == "Next is #[project_task:#{other.uuid}|#{ref}]"
+    assert comment.metadata["handoff_note"] == true
   end
 
   test "someone added to who is told is assigned to the task and told", ctx do

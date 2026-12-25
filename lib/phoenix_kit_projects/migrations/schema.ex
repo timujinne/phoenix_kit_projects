@@ -139,9 +139,7 @@ defmodule PhoenixKitProjects.Migrations.Schema do
     v28_repeating_tasks(p)
     v29_assignment_assignees(p, prefix)
     v30_holder_assignees(p, prefix)
-    # No V31 here: it is #73's (an event called off) if #73 is merged first,
-    # and its step goes in this place. If this is merged first, #73 takes V33:
-    # a database at 32 is not offered a V31 that comes later.
+    v31_event_cancelled(p)
     v32_conditions_and_optional(p, prefix)
     document_creator_project_fk(p, prefix)
 
@@ -1156,6 +1154,7 @@ defmodule PhoenixKitProjects.Migrations.Schema do
   defp down_task_columns(p, target) do
     [
       {32, &down_v32/1},
+      {31, &down_v31/1},
       {30, &down_v30/1},
       {29, &down_v29/1},
       {28, &down_v28/1},
@@ -1295,6 +1294,21 @@ defmodule PhoenixKitProjects.Migrations.Schema do
         WHERE x.assignment_uuid = a.uuid
       )
     """)
+  end
+
+  # V31 — an event can be called off (the panel's next slice for events,
+  # 2026-10-05): `cancelled_at` keeps the row — it says the day was planned
+  # and did not happen — where a delete would lose that. NULL is a live
+  # event; every event before this version is one.
+  defp v31_event_cancelled(p) do
+    execute("""
+    ALTER TABLE #{p}phoenix_kit_project_events
+      ADD COLUMN IF NOT EXISTS cancelled_at TIMESTAMPTZ
+    """)
+  end
+
+  defp down_v31(p) do
+    execute("ALTER TABLE #{p}phoenix_kit_project_events DROP COLUMN IF EXISTS cancelled_at")
   end
 
   # V30 — several assignees everywhere (the boss, 2026-11-03, via Max:

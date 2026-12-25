@@ -1141,6 +1141,7 @@ defmodule PhoenixKitProjects.Web.AssignmentViewLive do
               :if={@threads && @activity_tab == "comments"}
               module={PhoenixKitComments.Web.CommentsComponent}
               id={"task-view-comments-#{@assignment.uuid}"}
+              text_transform={&PhoenixKitProjects.RefText.comment_text/2}
               composer_start_open={true}
               resource_type="assignment"
               resource_uuid={@assignment.uuid}
@@ -1201,6 +1202,7 @@ defmodule PhoenixKitProjects.Web.AssignmentViewLive do
               :if={@threads && @activity_tab == "notes"}
               module={PhoenixKitComments.Web.CommentsComponent}
               id={"task-view-notes-#{@assignment.uuid}"}
+              text_transform={&PhoenixKitProjects.RefText.comment_text/2}
               resource_type={PhoenixKitProjects.TaskNotes.resource_type()}
               resource_uuid={@assignment.uuid}
               current_user={if @may_comment?, do: assigns[:phoenix_kit_current_user]}

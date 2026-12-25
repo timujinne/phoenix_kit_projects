@@ -67,8 +67,11 @@ defmodule PhoenixKitProjects.Web.ProjectEventsLive do
        project: project,
        current_user_uuid: session["current_user_uuid"],
        can_write: session["can_write"] == true,
-       # Whether the right is worth asking for again (`may_write?/1`).
-       may_ask: session["can_write"] == true or session["can_write_restored"] == true,
+       # Whether the right is worth asking for again (`may_write?/1`); with
+       # nobody to ask it of, `tab_write?/5` would answer yes.
+       may_ask:
+         session["can_write"] == true or
+           (session["can_write_restored"] == true and is_binary(session["current_user_uuid"])),
        anchor_date: L10n.local_date(DateTime.utc_now()),
        today: L10n.local_date(DateTime.utc_now()),
        selected: nil,

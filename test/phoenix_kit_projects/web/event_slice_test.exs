@@ -278,7 +278,11 @@ defmodule PhoenixKitProjects.Web.EventSliceTest do
       {:ok, view, _html} = mount_tab(conn, archived, reader, %{"can_write" => false})
 
       {:ok, nobodys, _html} =
-        mount_tab(conn, archived, reader, %{"can_write" => false, "current_user_uuid" => nil})
+        mount_tab(conn, archived, reader, %{
+          "can_write" => false,
+          "can_write_restored" => true,
+          "current_user_uuid" => nil
+        })
 
       {:ok, _} = Projects.unarchive_project(archived)
       refute new_event?(view)
